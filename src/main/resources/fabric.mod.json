@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "pulsecosmetics",
+  "version": "${version}",
+  "name": "Pulse Cosmetics Community Port",
+  "description": "Unofficial community port of PulseVisuals cosmetic assets for Fabric 1.21.4.",
+  "authors": [
+    "PulseVisuals — cosmetic assets"
+  ],
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.pulse.cosmetics.PulseCosmeticsClient"
+    ]
+  },
+  "mixins": [
+    "pulsecosmetics.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "minecraft": "~1.21.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "contributors": [
+    "Community port"
+  ]
+}

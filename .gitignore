@@ -1,0 +1,18 @@
+# Generated Gradle output and local runtime state
+.gradle/
+build/
+run/
+logs/
+
+# Local credentials and configuration
+*.env
+*.key
+*.pem
+*.p12
+*.jks
+*.keystore
+*secret*
+*token*
+
+# A manually copied local JAR is not a source artifact.
+/*.jar
