@@ -60,9 +60,21 @@ public final class PetWorldRenderer {
                     model.globalOffset.z()
             );
 
-            // Exact request: Jaguar pet is two Minecraft blocks lower than before.
-            if (entry.id() == 132) {
-                matrices.translate(0.0, -2.0, 0.0);
+            // Per-pet placement corrections. These are applied after the
+            // authored model offset, so they are easy to tune without
+            // changing cosmetic assets or server data.
+            switch (entry.id()) {
+                case 45, 46, 90 ->
+                        // Angel, Demon and Аквыч: lower by 2.5 blocks.
+                        matrices.translate(0.0, -2.5, 0.0);
+                case 133, 134, 135 ->
+                        // Cergifff, Ila_Studio and Creeper: one block closer
+                        // to the player along their authored local X axis.
+                        matrices.translate(-1.0, 0.0, 0.0);
+                case 132 ->
+                        // Existing Jaguar correction.
+                        matrices.translate(0.0, -2.0, 0.0);
+                default -> { }
             }
 
             float time = (float) ((System.nanoTime() - START_NANOS) / 1_000_000_000.0);
