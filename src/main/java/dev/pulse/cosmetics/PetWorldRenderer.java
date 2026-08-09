@@ -65,10 +65,13 @@ public final class PetWorldRenderer {
             // changing cosmetic assets or server data.
             switch (entry.id()) {
                 case 45, 46, 90 ->
-                        // Angel, Demon and Аквыч: lower by 2.5 blocks.
-                        matrices.translate(0.0, -2.5, 0.0);
-                case 133, 134, 135 ->
-                        // Cergifff, Ila_Studio and Creeper: one block closer
+                        // Angel, Demon and Аквыч: lower by 3.0 blocks.
+                        matrices.translate(0.0, -3.0, 0.0);
+                case 133 ->
+                        // Sergifff: one block closer and 0.5 block lower.
+                        matrices.translate(-1.0, -0.5, 0.0);
+                case 134, 135 ->
+                        // Ila_Studio and Creeper: one block closer
                         // to the player along their authored local X axis.
                         matrices.translate(-1.0, 0.0, 0.0);
                 case 132 ->

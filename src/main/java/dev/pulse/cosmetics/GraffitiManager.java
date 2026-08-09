@@ -20,6 +20,7 @@ import java.util.*;
 
 /** Client-side graffiti placement mode. The backend is the only persistent source of truth. */
 public final class GraffitiManager {
+    private static final double RENDER_DISTANCE_SQUARED = 96.0 * 96.0;
     private static final Map<String, PlacedGraffiti> ONLINE = new LinkedHashMap<>();
     private static int activeId = -1;
     private static boolean removalMode;
@@ -94,11 +95,13 @@ public final class GraffitiManager {
             Vec3 camera = new Vec3(client.gameRenderer.getCamera().getPos().x,
                     client.gameRenderer.getCamera().getPos().y,
                     client.gameRenderer.getCamera().getPos().z);
-            String dimension = client.world.getRegistryKey().getValue().toString();
-            String serverKey = SharedWorldKey.get(client);
+            String dimension = PulseOnlineCosmetics.getInstance().renderDimension();
+            String serverKey = PulseOnlineCosmetics.getInstance().renderServerKey();
+            if (serverKey == null || dimension == null) return;
 
             for (PlacedGraffiti placed : ONLINE.values()) {
                 if (!Objects.equals(placed.serverKey, serverKey) || !placed.dimension.equals(dimension)) continue;
+                if (placed.pos.getSquaredDistance(client.player.getPos()) > RENDER_DISTANCE_SQUARED) continue;
                 if (!CosmeticDisplaySettings.showOther(CosmeticCategory.GRAFFITI)
                         && !isLocalOwner(client, placed)) continue;
                 CosmeticEntry entry = CosmeticCatalog.byId(placed.id);

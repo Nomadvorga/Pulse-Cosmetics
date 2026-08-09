@@ -29,7 +29,9 @@ public final class PulseOnlineCosmetics {
     private static final int MAX_QUERY_PLAYERS = 200;
     private static final String[] SYNC_CATEGORIES = {"WINGS", "CAPE", "HAT", "BODYWEAR", "PET"};
 
-    private final ScheduledExecutorService io = Executors.newScheduledThreadPool(2, r -> {
+    // One thread is occupied by the long-lived SSE stream. Keep request work
+    // on separate daemon threads so a reconnect cannot queue cosmetic updates.
+    private final ScheduledExecutorService io = Executors.newScheduledThreadPool(3, r -> {
         Thread thread = new Thread(r, "pulse-online-cosmetics");
         thread.setDaemon(true);
         return thread;
@@ -49,6 +51,8 @@ public final class PulseOnlineCosmetics {
     private long lastQuery;
     private long nextHeartbeat;
     private volatile String graffitiContext = "";
+    private volatile String renderServerKey;
+    private volatile String renderDimension;
     private long lastGraffitiQuery;
     private volatile long lastCosmeticRevision;
     private volatile long lastGraffitiRevision;
@@ -61,29 +65,40 @@ public final class PulseOnlineCosmetics {
 
     public static PulseOnlineCosmetics getInstance() { return INSTANCE; }
 
+    public String renderServerKey() { return renderServerKey; }
+
+    public String renderDimension() { return renderDimension; }
+
     public void start() {
         if (eventLoopStarted.compareAndSet(false, true)) io.execute(this::eventLoop);
     }
 
     /** Called every client tick. Network work is always moved to daemon threads. */
     public void tick(MinecraftClient client) {
-        start();
         if (client == null || client.player == null || client.world == null) {
             localUuid = null;
             rosterFingerprint = "";
             remote.clear();
             graffitiContext = "";
+            renderServerKey = null;
+            renderDimension = null;
             publishOnJoin = true;
             updateEventContext(null, null);
             return;
         }
+        // Do not open the online connection while the player is still in the
+        // title/loading screens. Starting it only after a world is ready keeps
+        // joining a server independent from the cosmetics backend.
+        start();
         UUID current = client.player.getUuid();
         if (!current.equals(localUuid)) {
             localUuid = current;
             rosterFingerprint = "";
             publishOnJoin = true;
             forceRefresh = true;
-            nextHeartbeat = 0L;
+            // Presence is not needed for rendering. Let the game finish its
+            // join first, then publish the heartbeat a few seconds later.
+            nextHeartbeat = System.currentTimeMillis() + 5_000L;
         }
         if (publishOnJoin) {
             publishOnJoin = false;
@@ -112,6 +127,10 @@ public final class PulseOnlineCosmetics {
         }
         String serverKey = SharedWorldKey.get(client);
         String dimension = SharedWorldKey.dimension(client);
+        // Render callbacks run once per frame. Publish the already calculated
+        // context for them instead of doing address/interface lookups there.
+        renderServerKey = serverKey;
+        renderDimension = dimension;
         updateEventContext(serverKey, dimension);
         String context = String.valueOf(serverKey) + '|' + dimension;
         if (serverKey != null && dimension != null
@@ -261,9 +280,18 @@ public final class PulseOnlineCosmetics {
                         body.addProperty("serverKey", currentQuery.serverKey());
                         body.addProperty("dimension", currentQuery.dimension());
                         JsonArray graffiti = request("/api/graffiti/query", body).getAsJsonArray("graffiti");
+                        // The server may retain 10,000 placements, but a
+                        // client must not materialize all of them on the
+                        // render thread when entering a world.
+                        if (graffiti != null && graffiti.size() > 1_000) {
+                            JsonArray limited = new JsonArray();
+                            for (int i = 0; i < 1_000; i++) limited.add(graffiti.get(i));
+                            graffiti = limited;
+                        }
+                        final JsonArray renderGraffiti = graffiti;
                         MinecraftClient client = MinecraftClient.getInstance();
                         if (client != null) client.execute(() -> GraffitiManager.replaceOnline(
-                                currentQuery.serverKey(), currentQuery.dimension(), graffiti));
+                                currentQuery.serverKey(), currentQuery.dimension(), renderGraffiti));
                         lastGraffitiQuery = System.currentTimeMillis();
                     } catch (Throwable ignored) { }
                 }

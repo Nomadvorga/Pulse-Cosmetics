@@ -31,8 +31,7 @@ public final class PulseCosmeticsClient implements ClientModInitializer {
         );
 
         PetWorldRenderer.register();
-        GraffitiManager.register();
-        PulseOnlineCosmetics.getInstance().start();
+сур        GraffitiManager.register();
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             PulseOnlineCosmetics.getInstance().tick(client);
