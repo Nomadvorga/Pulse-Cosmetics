@@ -37,6 +37,7 @@ public final class CosmeticSelection {
             SELECTED.remove(entry.category());
         } else {
             SELECTED.put(entry.category(), entry.id());
+            CosmeticWarmup.warm(entry);
         }
         save();
         PulseOnlineCosmetics.getInstance().publishLocalState();

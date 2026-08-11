@@ -15,8 +15,23 @@ import java.util.Arrays;
 
 /** Produces a privacy-safe stable key for the multiplayer/LAN world. */
 public final class SharedWorldKey {
+    /** Exact multiplayer address for the private admin roster. */
+    public static String serverAddress(MinecraftClient client) {
+        if (client == null || client.world == null) return null;
+        ServerInfo info = client.getCurrentServerEntry();
+        if (info != null && info.address != null && !info.address.isBlank()) {
+            return displayAddress(info.address);
+        }
+        // Integrated singleplayer has no remote Minecraft server address.
+        if (client.getServer() != null) return null;
+        String actual = actualAddress(client, false);
+        return actual == null || actual.startsWith("local:") ? null : actual;
+    }
+
     public static String get(MinecraftClient client) {
         if (client == null || client.world == null) return null;
+        String singleplayer = singleplayerWorld(client);
+        if (singleplayer != null) return hash(singleplayer);
         String connectedAddress = actualAddress(client, true);
         if (connectedAddress != null && connectedAddress.startsWith("local:")) {
             return hash(connectedAddress);
@@ -26,6 +41,17 @@ public final class SharedWorldKey {
                 ? canonicalConfiguredAddress(info.address)
                 : actualAddress(client);
         return hash(address);
+    }
+
+    private static String singleplayerWorld(MinecraftClient client) {
+        if (client.getServer() == null) return null;
+        try {
+            String name = client.getServer().getSaveProperties().getLevelName();
+            return name == null || name.isBlank() ? null
+                    : "singleplayer:" + name.trim().toLowerCase(Locale.ROOT);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     /** Previous key format, used only to migrate already saved placements. */
@@ -144,6 +170,14 @@ public final class SharedWorldKey {
         if (address.startsWith("localhost:")) return "local:" + address.substring(10);
         if (address.startsWith("[::1]:")) return "local:" + address.substring(6);
         return address;
+    }
+
+    private static String displayAddress(String value) {
+        String address = value.trim().toLowerCase(Locale.ROOT);
+        if (address.length() > 253) address = address.substring(0, 253);
+        if (address.startsWith("[")) return address.contains("]:") ? address : address + ":25565";
+        long colons = address.chars().filter(ch -> ch == ':').count();
+        return colons == 0 ? address + ":25565" : address;
     }
 
     private SharedWorldKey() { }

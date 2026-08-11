@@ -1,10 +1,11 @@
 plugins {
-    id 'fabric-loom' version '1.9-SNAPSHOT'
+    id 'fabric-loom' version '1.14.10'
     id 'maven-publish'
 }
+
 version = project.mod_version
 group = project.maven_group
-base { archivesName = project.archives_base_name }
+base { archivesName = "Pulse-Cosmetics-1.21.4" }
 repositories { mavenCentral() }
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
@@ -13,8 +14,114 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 }
 processResources {
-    inputs.property "version", project.version
-    filesMatching("fabric.mod.json") { expand "version": inputs.properties.version }
+    def props = [
+            version: project.version,
+            minecraft_dependency: "~1.21.4",
+            java_dependency: ">=21",
+            mixin_compatibility: "JAVA_21"
+    ]
+    inputs.properties props
+    filesMatching(["fabric.mod.json", "pulsecosmetics.mixins.json"]) { expand props }
 }
 tasks.withType(JavaCompile).configureEach { it.options.release = 21 }
 java { withSourcesJar(); sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaVersion.VERSION_21 }
+
+def targets = [
+        mc1_20_1: [mc: "1.20.1", yarn: "1.20.1+build.10", fabric: "0.92.11+1.20.1", java: 17,
+                    minecraftDependency: "~1.20.1", mixinCompatibility: "JAVA_17",
+                    excludes: [
+                            "dev/pulse/cosmetics/PulseCosmeticsFeatureRenderer.java",
+                            "dev/pulse/cosmetics/mixin/CapeFeatureRendererMixin.java",
+                            "dev/pulse/cosmetics/CosmeticEntry.java",
+                            "dev/pulse/cosmetics/VersionCompat.java"
+                    ]],
+        mc1_21_1: [mc: "1.21.1", yarn: "1.21.1+build.3", fabric: "0.116.15+1.21.1", java: 21,
+                   minecraftDependency: "~1.21.1", mixinCompatibility: "JAVA_21",
+                   excludes: [
+                           "dev/pulse/cosmetics/PulseCosmeticsFeatureRenderer.java",
+                           "dev/pulse/cosmetics/mixin/CapeFeatureRendererMixin.java",
+                           "dev/pulse/cosmetics/VersionCompat.java"
+                   ]],
+        mc1_21_8: [mc: "1.21.8", yarn: "1.21.8+build.1", fabric: "0.136.1+1.21.8", java: 21,
+                   minecraftDependency: "~1.21.8", mixinCompatibility: "JAVA_21",
+                   excludes: ["dev/pulse/cosmetics/VersionCompat.java"]],
+        mc1_21_11: [mc: "1.21.11", yarn: "1.21.11+build.6", fabric: "0.141.6+1.21.11", java: 21,
+                    minecraftDependency: "~1.21.11", mixinCompatibility: "JAVA_21",
+                    excludes: [
+                            "dev/pulse/cosmetics/PulseCosmeticsFeatureRenderer.java",
+                            "dev/pulse/cosmetics/mixin/CapeFeatureRendererMixin.java",
+                            "dev/pulse/cosmetics/PetWorldRenderer.java",
+                            "dev/pulse/cosmetics/PulseCosmeticsClient.java",
+                            "dev/pulse/cosmetics/VersionCompat.java",
+                            "dev/pulse/cosmetics/GraffitiRenderBridge.java"
+                    ]]
+]
+
+subprojects { sub ->
+    apply plugin: "fabric-loom"
+    apply plugin: "maven-publish"
+
+    def target = targets[sub.name]
+    version = rootProject.mod_version
+    group = rootProject.maven_group
+    base { archivesName = "Pulse-Cosmetics-${target.mc}" }
+    repositories { mavenCentral() }
+
+    dependencies {
+        minecraft "com.mojang:minecraft:${target.mc}"
+        mappings "net.fabricmc:yarn:${target.yarn}:v2"
+        modImplementation "net.fabricmc:fabric-loader:${rootProject.loader_version}"
+        modImplementation "net.fabricmc.fabric-api:fabric-api:${target.fabric}"
+    }
+
+    sourceSets {
+        main {
+            java {
+                def dirs = [rootProject.file("src/main/java"), sub.file("src/compat")]
+                if (sub.name in ["mc1_20_1", "mc1_21_1"]) {
+                    dirs.add(rootProject.file("versions/legacy/src/compat"))
+                }
+                setSrcDirs(dirs)
+                target.excludes.each { exclude it }
+            }
+            resources.setSrcDirs([rootProject.file("src/main/resources")])
+        }
+    }
+
+    processResources {
+        def props = [
+                version: project.version,
+                minecraft_dependency: target.minecraftDependency,
+                java_dependency: ">=${target.java}",
+                mixin_compatibility: target.mixinCompatibility
+        ]
+        inputs.properties props
+        filesMatching(["fabric.mod.json", "pulsecosmetics.mixins.json"]) { expand props }
+    }
+
+    tasks.withType(JavaCompile).configureEach { it.options.release = target.java as int }
+    java {
+        withSourcesJar()
+        sourceCompatibility = JavaVersion.toVersion(target.java)
+        targetCompatibility = JavaVersion.toVersion(target.java)
+    }
+}
+
+tasks.register("buildAllVersions") {
+    dependsOn tasks.named("build")
+    dependsOn subprojects.collect { it.tasks.named("build") }
+}
+
+tasks.register("collectReleaseJars", Sync) {
+    dependsOn tasks.named("buildAllVersions")
+    into layout.buildDirectory.dir("releases")
+    from tasks.named("remapJar").flatMap { it.archiveFile }
+    subprojects.each { sub ->
+        from sub.tasks.named("remapJar").flatMap { it.archiveFile }
+    }
+}
+
+tasks.register("prepare26Migration", Sync) {
+    from project(":mc1_21_11").sourceSets.main.allJava
+    into layout.buildDirectory.dir("migration/1.21.11-yarn")
+}

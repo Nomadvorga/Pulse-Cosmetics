@@ -24,6 +24,17 @@ public final class PulseSourceModelLoader {
         return CACHE.computeIfAbsent(entry.id(), ignored -> load(entry));
     }
 
+    public static void preload(CosmeticEntry entry) {
+        get(entry);
+    }
+
+    public static Placement placement(CosmeticEntry entry) {
+        PulseSourceModel model = get(entry);
+        return model == null ? null : new Placement(model.x, model.y, model.z);
+    }
+
+    public record Placement(float x, float y, float z) { }
+
     private static PulseSourceModel load(CosmeticEntry entry) {
         try (InputStream in = PulseSourceModelLoader.class.getClassLoader().getResourceAsStream(entry.modelResource())) {
             if (in == null) return null;

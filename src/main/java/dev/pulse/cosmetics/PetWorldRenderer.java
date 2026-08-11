@@ -1,6 +1,7 @@
 package dev.pulse.cosmetics;
 
 import dev.pulse.cosmetics.pulserender.PulseGeoRenderer;
+import dev.pulse.cosmetics.pulserender.PulseSourceModelLoader;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
@@ -37,10 +38,10 @@ public final class PetWorldRenderer {
                     : null);
             if (entry == null || entry.kind() != CosmeticKind.GEOMETRY) return;
 
-            ParsedCosmeticModel model = CosmeticModelLoader.get(entry);
-            if (model == null) return;
+            PulseSourceModelLoader.Placement placement = PulseSourceModelLoader.placement(entry);
+            if (placement == null) return;
 
-            float tickDelta = ctx.tickCounter().getTickDelta(false);
+            float tickDelta = VersionCompat.tickDelta(ctx);
             Vec3d pos = player.getLerpedPos(tickDelta);
             Vec3d cam = mc.gameRenderer.getCamera().getPos();
 
@@ -49,15 +50,15 @@ public final class PetWorldRenderer {
             matrices.translate(pos.x - cam.x, pos.y - cam.y, pos.z - cam.z);
 
             // Keep the pet attached to the player's local yaw frame.
-            float bodyYaw = player.getLerpedYaw(tickDelta);
+            float bodyYaw = VersionCompat.playerYaw(player, tickDelta);
             matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-bodyYaw));
 
             // Preserve the established pet world placement. PulseGeoRenderer's
             // pet path intentionally skips source x/y/z because they are applied here.
             matrices.translate(
-                    model.globalOffset.x(),
-                    player.getHeight() - model.globalOffset.y(),
-                    model.globalOffset.z()
+                    placement.x(),
+                    player.getHeight() - placement.y(),
+                    placement.z()
             );
 
             // Per-pet placement corrections. These are applied after the
@@ -92,7 +93,7 @@ public final class PetWorldRenderer {
                     matrices,
                     ctx.consumers(),
                     WorldRenderer.getLightmapCoordinates(mc.world, BlockPos.ofFloored(pos)),
-                    player.isGliding(),
+                    VersionCompat.isGliding(player),
                     player.isSwimming(),
                     player.isSneaking(),
                     moving,

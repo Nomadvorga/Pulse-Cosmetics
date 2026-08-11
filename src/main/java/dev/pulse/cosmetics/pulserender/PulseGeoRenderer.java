@@ -1,7 +1,7 @@
 package dev.pulse.cosmetics.pulserender;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import dev.pulse.cosmetics.CosmeticEntry;
+import dev.pulse.cosmetics.VersionCompat;
 import dev.pulse.cosmetics.pulserender.PulseSourceModel.AnimationData;
 import dev.pulse.cosmetics.pulserender.PulseSourceModel.BoneAnimationData;
 import dev.pulse.cosmetics.pulserender.geo.*;
@@ -48,14 +48,12 @@ public final class PulseGeoRenderer {
         if (source.roll != 0f) matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(source.roll));
         matrices.scale(source.scale, source.scale, source.scale);
 
-        VertexConsumer consumer = providers.getBuffer(RenderLayer.getEntityCutoutNoCull(entry.textureId()));
-        RenderSystem.disableCull();
+        VertexConsumer consumer = providers.getBuffer(VersionCompat.entityCutoutNoCull(entry.textureId()));
         try {
             for (GeoBone bone : source.model.topLevelBones) {
                 renderBone(bone, matrices, consumer, light, OverlayTexture.DEFAULT_UV);
             }
         } finally {
-            RenderSystem.enableCull();
             matrices.pop();
         }
         return true;
@@ -114,20 +112,18 @@ public final class PulseGeoRenderer {
             matrices.scale(1.0f, -1.0f, 1.0f);
         }
 
-        VertexConsumer consumer = providers.getBuffer(RenderLayer.getEntityCutoutNoCull(entry.textureId()));
-        RenderSystem.disableCull();
+        VertexConsumer consumer = providers.getBuffer(VersionCompat.entityCutoutNoCull(entry.textureId()));
         try {
             for (GeoBone bone : source.model.topLevelBones) {
                 renderBone(bone, matrices, consumer, light, OverlayTexture.DEFAULT_UV);
             }
         } finally {
-            RenderSystem.enableCull();
             matrices.pop();
         }
         return true;
     }
 
-    private static void applyAnimation(PulseSourceModel source, AnimationData animation, float timeSeconds) {
+    static void applyAnimation(PulseSourceModel source, AnimationData animation, float timeSeconds) {
         float t = animation.loop ? timeSeconds % animation.length : Math.min(timeSeconds, animation.length);
 
         for (var entry : animation.bones.entrySet()) {

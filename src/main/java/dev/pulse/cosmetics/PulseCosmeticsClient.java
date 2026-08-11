@@ -14,6 +14,7 @@ public final class PulseCosmeticsClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         CosmeticSelection.get(CosmeticCategory.WINGS);
+        CosmeticWarmup.warmLocalSelections();
 
         OPEN_MENU = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.pulsecosmetics.open",
@@ -31,7 +32,7 @@ public final class PulseCosmeticsClient implements ClientModInitializer {
         );
 
         PetWorldRenderer.register();
-сур        GraffitiManager.register();
+        GraffitiManager.register();
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             PulseOnlineCosmetics.getInstance().tick(client);

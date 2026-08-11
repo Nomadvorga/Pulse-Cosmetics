@@ -61,7 +61,7 @@ public final class PulseCosmeticsFeatureRenderer
 
         if (category == CosmeticCategory.HAT) {
             // Every hat/mask follows vanilla head pitch/yaw.
-            getContextModel().head.rotate(matrices);
+            VersionCompat.applyModelPart(getContextModel().head, matrices);
 
             // Per-item Y tuning requested after in-game testing.
             // Negative Y = higher; positive Y = lower in this render space.
@@ -80,12 +80,12 @@ public final class PulseCosmeticsFeatureRenderer
                         matrices.translate(0.0, -0.15, 0.0);
             }
         } else if (category == CosmeticCategory.BODYWEAR) {
-            getContextModel().body.rotate(matrices);
+            VersionCompat.applyModelPart(getContextModel().body, matrices);
 
             // v2.3.5: bodywear slightly lower after in-game testing.
             matrices.translate(0.0, 0.25, 0.0);
         } else if (category == CosmeticCategory.WINGS) {
-            getContextModel().body.rotate(matrices);
+            VersionCompat.applyModelPart(getContextModel().body, matrices);
 
             // Lower every wing cosmetic further while preserving the Pulse bone
             // hierarchy/animation math from v2.3.x.
@@ -116,7 +116,7 @@ public final class PulseCosmeticsFeatureRenderer
         if (cape == null || cape.kind() != CosmeticKind.CAPE) return;
 
         matrices.push();
-        getContextModel().body.rotate(matrices);
+        VersionCompat.applyModelPart(getContextModel().body, matrices);
         CapeRenderer.render(cape, matrices, providers, light, time);
         matrices.pop();
     }

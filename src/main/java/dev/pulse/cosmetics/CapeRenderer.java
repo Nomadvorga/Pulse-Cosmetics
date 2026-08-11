@@ -33,7 +33,7 @@ public final class CapeRenderer {
         final float zOuter = thickness;
 
         Uv uv = frameUv(entry, timeSeconds);
-        VertexConsumer vc = providers.getBuffer(RenderLayer.getEntityCutoutNoCull(entry.textureId()));
+        VertexConsumer vc = providers.getBuffer(VersionCompat.entityCutoutNoCull(entry.textureId()));
         Matrix4f m = matrices.peek().getPositionMatrix();
 
         // OUTER face (visible from behind). U is intentionally reversed compared

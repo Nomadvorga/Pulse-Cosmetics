@@ -81,7 +81,7 @@ public final class GeometryRenderer {
         Animation animation = animationName == null ? null : model.animations.get(animationName);
         float animationTime = animation == null ? 0f : timeSeconds % animation.length;
 
-        VertexConsumer vc = providers.getBuffer(RenderLayer.getEntityCutoutNoCull(entry.textureId()));
+        VertexConsumer vc = providers.getBuffer(VersionCompat.entityCutoutNoCull(entry.textureId()));
         for (String root : model.roots) {
             renderBone(model, root, matrices, vc, light, animation, animationTime);
         }

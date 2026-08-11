@@ -24,7 +24,11 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class PulseOnlineCosmetics {
     private static final PulseOnlineCosmetics INSTANCE = new PulseOnlineCosmetics();
     private static final String DEFAULT_API = "https://phazeclient.ru";
+    private static final String GAME_VERSION = FabricLoader.getInstance().getModContainer("minecraft")
+            .map(container -> container.getMetadata().getVersion().getFriendlyString())
+            .orElse("unknown");
     private static final long QUERY_FALLBACK_MS = 10L * 60L * 1000L;
+    private static final long JOIN_NETWORK_DELAY_MS = 3_000L;
     private static final int EVENT_READ_TIMEOUT_MS = 40_000;
     private static final int MAX_QUERY_PLAYERS = 200;
     private static final String[] SYNC_CATEGORIES = {"WINGS", "CAPE", "HAT", "BODYWEAR", "PET"};
@@ -33,6 +37,11 @@ public final class PulseOnlineCosmetics {
     // on separate daemon threads so a reconnect cannot queue cosmetic updates.
     private final ScheduledExecutorService io = Executors.newScheduledThreadPool(3, r -> {
         Thread thread = new Thread(r, "pulse-online-cosmetics");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final ExecutorService connectionCloser = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "pulse-online-connection-closer");
         thread.setDaemon(true);
         return thread;
     });
@@ -46,6 +55,11 @@ public final class PulseOnlineCosmetics {
     private final String apiBase = System.getProperty("pulse.cosmetics.api", DEFAULT_API).replaceAll("/+$", "");
 
     private UUID localUuid;
+    private Object contextWorld;
+    private String cachedServerKey;
+    private String cachedDimension;
+    private volatile String cachedServerHost;
+    private long onlineStartAt;
     private String rosterFingerprint = "";
     private long lastRosterCheck;
     private long lastQuery;
@@ -83,29 +97,33 @@ public final class PulseOnlineCosmetics {
             renderServerKey = null;
             renderDimension = null;
             publishOnJoin = true;
+            onlineStartAt = 0L;
+            contextWorld = null;
+            cachedServerKey = null;
+            cachedDimension = null;
+            cachedServerHost = null;
             updateEventContext(null, null);
             return;
         }
-        // Do not open the online connection while the player is still in the
-        // title/loading screens. Starting it only after a world is ready keeps
-        // joining a server independent from the cosmetics backend.
-        start();
+        long now = System.currentTimeMillis();
         UUID current = client.player.getUuid();
         if (!current.equals(localUuid)) {
             localUuid = current;
             rosterFingerprint = "";
             publishOnJoin = true;
             forceRefresh = true;
-            // Presence is not needed for rendering. Let the game finish its
-            // join first, then publish the heartbeat a few seconds later.
-            nextHeartbeat = System.currentTimeMillis() + 5_000L;
+            onlineStartAt = now + JOIN_NETWORK_DELAY_MS;
+            nextHeartbeat = onlineStartAt + 2_000L;
         }
+        // Networking and large snapshots must not compete with terrain loading.
+        // Local cosmetics still render while online sync waits for the world.
+        if (now < onlineStartAt) return;
+        start();
         if (publishOnJoin) {
             publishOnJoin = false;
             publishLocalState();
         }
 
-        long now = System.currentTimeMillis();
         if (now >= nextHeartbeat) {
             nextHeartbeat = now + ThreadLocalRandom.current().nextLong(75_000L, 105_001L);
             io.execute(this::postHeartbeat);
@@ -125,8 +143,15 @@ public final class PulseOnlineCosmetics {
                 io.schedule(() -> forceRefresh = true, 2L, TimeUnit.SECONDS);
             }
         }
-        String serverKey = SharedWorldKey.get(client);
-        String dimension = SharedWorldKey.dimension(client);
+        if (contextWorld != client.world) {
+            contextWorld = client.world;
+            cachedServerKey = SharedWorldKey.get(client);
+            cachedDimension = SharedWorldKey.dimension(client);
+            cachedServerHost = SharedWorldKey.serverAddress(client);
+            nextHeartbeat = Math.min(nextHeartbeat, now + 1_000L);
+        }
+        String serverKey = cachedServerKey;
+        String dimension = cachedDimension;
         // Render callbacks run once per frame. Publish the already calculated
         // context for them instead of doing address/interface lookups there.
         renderServerKey = serverKey;
@@ -181,7 +206,7 @@ public final class PulseOnlineCosmetics {
             body.addProperty("serverKey", serverKey);
             body.addProperty("dimension", dimension);
             body.addProperty("x", pos.getX()); body.addProperty("y", pos.getY()); body.addProperty("z", pos.getZ());
-            body.addProperty("face", face.getName());
+            body.addProperty("face", face.asString());
             if ("upsert".equals(action)) body.addProperty("graffitiId", graffitiId);
             try { request("/api/graffiti/state", body); }
             catch (Throwable ignored) {
@@ -200,7 +225,8 @@ public final class PulseOnlineCosmetics {
         body.addProperty("clientId", clientId);
         if (client != null && client.player != null) body.addProperty("username", client.player.getName().getString());
         body.addProperty("modVersion", "1.0.0");
-        body.addProperty("gameVersion", "1.21.4");
+        body.addProperty("gameVersion", GAME_VERSION);
+        if (cachedServerHost != null) body.addProperty("serverHost", cachedServerHost);
         try { request("/api/pulse-cosmetics/heartbeat", body); } catch (Throwable ignored) { }
     }
 
@@ -380,7 +406,14 @@ public final class PulseOnlineCosmetics {
         eventDimension = dimension;
         eventContextRevision.incrementAndGet();
         HttpURLConnection connection = activeEventConnection;
-        if (connection != null) connection.disconnect();
+        if (connection != null) {
+            // HttpURLConnection.disconnect() may block on Windows until the
+            // SSE reader/socket wakes up. Never do that on Minecraft's thread.
+            activeEventConnection = null;
+            connectionCloser.execute(() -> {
+                try { connection.disconnect(); } catch (Throwable ignored) { }
+            });
+        }
     }
 
     private void acceptEvent(JsonObject state) {
